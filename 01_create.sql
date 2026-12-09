@@ -32,7 +32,7 @@ Title NVARCHAR(255) NOT NULL,		-- Filmtitel
 Runtime INT NOT NULL,				-- Längd i hela minuter
 ContentRating NVARCHAR(50) NOT NULL,	-- Rating eller åldersgräns på filmen
 TheatricalRelease DATE NOT NULL,		-- Premiärdatum YYYY-MM-DD
-CONSTRAINT PK_Movie PRIMARY KEY (Id)	--Väljer att skriva CONSTRAINTs på slutet så blir det inte så långa rader
+CONSTRAINT PK_Movie_Id PRIMARY KEY (Id)	--Väljer att skriva CONSTRAINTs på slutet så blir det inte så långa rader
 );
 GO
 --SELECT * FROM Movie;
@@ -40,7 +40,7 @@ GO
 CREATE TABLE Genre (
 Id INT IDENTITY(1,1) NOT NULL,
 Name NVARCHAR(50) NOT NULL,
-CONSTRAINT PK_Genre PRIMARY KEY (Id),
+CONSTRAINT PK_Genre_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Genre_Name UNIQUE (Name) -- Undviker dubletter av genres
 );
 GO
@@ -49,7 +49,7 @@ GO
 CREATE TABLE MovieGenre ( -- Kopplingstabell mellan Movie och Genre så en film kan ha flera genres utan att bryta mot 1NF.
 MovieId INT NOT NULL,
 GenreId INT NOT NULL,
-CONSTRAINT PK_MovieGenre PRIMARY KEY (MovieId, GenreId), -- komposit och unik PK för kopplingstabellen
+CONSTRAINT PK_MovieGenre_MovieId_GenreId PRIMARY KEY (MovieId, GenreId), -- komposit och unik PK för kopplingstabellen
 CONSTRAINT FK_MovieGenre_Movie FOREIGN KEY (MovieId) REFERENCES Movie(Id), -- kopplar ihop Movie med MovieGenre
 CONSTRAINT FK_MovieGenre_Genre FOREIGN KEY (GenreId) REFERENCES Genre(Id)
 );
@@ -64,7 +64,7 @@ Id INT IDENTITY(1,1) NOT NULL,
 Name NVARCHAR(50) NOT NULL,
 Size NVARCHAR(50) NOT NULL,
 --TotalCapacity -- denna view kan skapas här (refererar till Seat) men lägger den efter den tabellen finns.
-CONSTRAINT PK_Salon PRIMARY KEY (Id),
+CONSTRAINT PK_Salon_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Salon_Name UNIQUE (Name)
 );
 GO
@@ -72,7 +72,7 @@ GO
 CREATE TABLE SalonFeature (
 Id INT IDENTITY(1,1) NOT NULL,
 SupportedFeature NVARCHAR(50) NOT NULL,		-- tex IMAX, 3d, Digital, Analog, ljudsystem
-CONSTRAINT PK_SalonFeature PRIMARY KEY (Id),
+CONSTRAINT PK_SalonFeature_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_SalonFeature_SupportedFeature UNIQUE (SupportedFeature)
 );
 GO
@@ -80,7 +80,7 @@ GO
 CREATE TABLE SalonType (	-- Kopplingstabell så att salonger kan ha flera features
 SalonId INT NOT NULL,
 FeatureId INT NOT NULL,
-CONSTRAINT PK_SalonType PRIMARY KEY (SalonId, FeatureId),
+CONSTRAINT PK_SalonType_SalonId_FeatureId PRIMARY KEY (SalonId, FeatureId),
 CONSTRAINT FK_SalonType_SalonId FOREIGN KEY (SalonId) REFERENCES Salon(Id),
 CONSTRAINT FK_SalonType_FeatureId FOREIGN KEY (FeatureId) REFERENCES SalonFeature(Id)
 );
@@ -92,14 +92,75 @@ SalonId INT NOT NULL,
 SeatNumber INT NOT NULL, -- Seat och Row är tydligen lika keywords som man bör undvika.
 RowNumber INT NOT NULL,
 Type NVARCHAR(50),	-- tex Funktionsanpassad eller plusplats med extra benutrymme
-CONSTRAINT PK_Seat PRIMARY KEY (Id),
+CONSTRAINT PK_Seat_Id PRIMARY KEY (Id),
 CONSTRAINT FK_Seat_SalonId FOREIGN KEY (SalonId) REFERENCES Salon(Id),
 CONSTRAINT UQ_Seat_SalonId_SeatNumber_RowNumber UNIQUE (SalonId, SeatNumber, RowNumber) -- gör så att det inte går att lägga in två platser med samma rad och nummer i en salong
 );
 GO
 
+--CREATE VIEW vw_SalonCapacity -- View - en sparad select som är användbar i vårt fall!
+--AS
+--SELECT sn.Id AS [SalonId], sn.Name AS [Salon name], COUNT(st.Id) AS [Total capacity]
+--FROM Salon AS sn
+--LEFT JOIN Seat st ON sn.Id = st.SalonId
+--GROUP BY sn.Id, sn.Name;
+--GO
 
+-- Skapa anställd på biografen
 
+CREATE TABLE Staff (
+Id INT IDENTITY(1,1) NOT NULL,
+FirstName NVARCHAR(100) NOT NULL,
+LastName NVARCHAR(100) NOT NULL,
+UserName NVARCHAR(100) NOT NULL,
+AuthLevel NVARCHAR(100) NOT NULL, -- osäker på den här, kanske behöver ändras.
+HashSalt VARBINARY(16) NOT NULL, -- beroende på om saltet sparas ihop med lösenhash i bcrypt eller Argon2
+PasswordHash VARBINARY(32) NOT NULL,
+AccountCreated DATE NOT NULL,
+CONSTRAINT PK_Staff_Id PRIMARY KEY (Id),
+CONSTRAINT UQ_Staff_UserName UNIQUE (UserName),
+);
+GO
+
+-- Visning
+
+CREATE TABLE Screening (
+Id INT IDENTITY(1,1) NOT NULL,
+MovieId INT NOT NULL,
+SalonId INT NOT NULL,
+Format NVARCHAR(50),
+StartTime DATE NOT NULL,
+EndTime DATE NOT NULL,
+StaffId INT NOT NULL,
+CONSTRAINT PK_Screening PRIMARY KEY (Id),
+CONSTRAINT FK_Screening_MovieId FOREIGN KEY (MovieId) REFERENCES Movie(Id),
+CONSTRAINT FK_Screening_SalonId FOREIGN KEY (SalonId) REFERENCES Salon(Id),
+CONSTRAINT UQ_Screening_SalonId_StartTime UNIQUE (SalonId, StartTime)
+);
+GO
+
+-- Kundkonto
+
+CREATE TABLE Customer (
+Id INT IDENTITY(1,1) NOT NULL,
+FirstName NVARCHAR(100) NOT NULL,
+LastName NVARCHAR(100) NOT NULL,
+Email NVARCHAR(255) NOT NULL,
+--AuthLevel NVARCHAR(100) NOT NULL, -- osäker på den här, kanske behöver ändras.
+HashSalt VARBINARY(16) NOT NULL,
+PasswordHash VARBINARY(32) NOT NULL,
+JoinDate DATE NOT NULL,				-- behövs inte men kan vara bra att ha
+BonusPoints INT NOT NULL,			-- bonuspoäng
+PostalCode VARCHAR(6) NOT NULL,		-- behövs inte men kan vara bra att ha
+DateOfBirth DATE NOT NULL,			-- behövs inte men kan vara bra att ha
+MarketingConsent BIT NOT NULL,		-- nyhetsbrev etc
+CONSTRAINT PK_Customer_Id PRIMARY KEY (Id),
+CONSTRAINT UQ_Customer_Email UNIQUE (Email),
+CONSTRAINT DF_Customer_JoinDate DEFAULT (CAST(GETDATE AS DATE)), -- sätter datumet när kunden skapas
+CONSTRAINT DF_Customer_BonusPoints DEFAULT (0),
+CONSTRAINT CK_Customer_PostalCode CHECK (PostalCode LIKE '[0-9][0-9][0-9] [0-9][0-9]'), -- kontrollerar att postnumren har formatet '555 44'
+CONSTRAINT DF_Customer_MarketingConsent DEFAULT (0) --default nej på nyhetsbrev
+);
 
 ROLLBACK;
 --COMMIT;
