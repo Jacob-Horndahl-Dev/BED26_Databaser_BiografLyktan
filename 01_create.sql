@@ -98,7 +98,7 @@ CONSTRAINT UQ_Seat_SalonId_SeatNumber_RowNumber UNIQUE (SalonId, SeatNumber, Row
 );
 GO
 
---CREATE VIEW vw_SalonCapacity -- View - en sparad select som är användbar i vårt fall!
+--CREATE VIEW vw_SalonCapacity -- View - en sparad select som är användbar i vårt fall! -- Bättre att använda i query filen.
 --AS
 --SELECT sn.Id AS [SalonId], sn.Name AS [Salon name], COUNT(st.Id) AS [Total capacity]
 --FROM Salon AS sn
@@ -113,12 +113,11 @@ Id INT IDENTITY(1,1) NOT NULL,
 FirstName NVARCHAR(100) NOT NULL,
 LastName NVARCHAR(100) NOT NULL,
 UserName NVARCHAR(100) NOT NULL,
-AuthLevel NVARCHAR(100) NOT NULL, -- osäker på den här, kanske behöver ändras.
 HashSalt VARBINARY(16) NOT NULL, -- beroende på om saltet sparas ihop med lösenhash i bcrypt eller Argon2
 PasswordHash VARBINARY(32) NOT NULL,
-AccountCreated DATE NOT NULL,
+AccountCreated DATE NOT NULL CONSTRAINT DF_Staff_AccountCreated DEFAULT (CAST(GETDATE() AS DATE)), -- sätter datumet när kontot skapas
 CONSTRAINT PK_Staff_Id PRIMARY KEY (Id),
-CONSTRAINT UQ_Staff_UserName UNIQUE (UserName),
+CONSTRAINT UQ_Staff_UserName UNIQUE (UserName)
 );
 GO
 
@@ -146,21 +145,50 @@ Id INT IDENTITY(1,1) NOT NULL,
 FirstName NVARCHAR(100) NOT NULL,
 LastName NVARCHAR(100) NOT NULL,
 Email NVARCHAR(255) NOT NULL,
---AuthLevel NVARCHAR(100) NOT NULL, -- osäker på den här, kanske behöver ändras.
 HashSalt VARBINARY(16) NOT NULL,
 PasswordHash VARBINARY(32) NOT NULL,
-JoinDate DATE NOT NULL,				-- behövs inte men kan vara bra att ha
-BonusPoints INT NOT NULL,			-- bonuspoäng
+JoinDate DATE NOT NULL CONSTRAINT DF_Customer_JoinDate DEFAULT (CAST(GETDATE() AS DATE)), -- sätter datumet när kunden skapas -- behövs inte men kan vara bra att ha
+BonusPoints INT NOT NULL CONSTRAINT DF_Customer_BonusPoints DEFAULT (0), -- bonuspoäng
 PostalCode VARCHAR(6) NOT NULL,		-- behövs inte men kan vara bra att ha
 DateOfBirth DATE NOT NULL,			-- behövs inte men kan vara bra att ha
-MarketingConsent BIT NOT NULL,		-- nyhetsbrev etc
+MarketingConsent BIT NOT NULL CONSTRAINT DF_Customer_MarketingConsent DEFAULT (0) --default nej på nyhetsbrev		-- nyhetsbrev etc
 CONSTRAINT PK_Customer_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Customer_Email UNIQUE (Email),
-CONSTRAINT DF_Customer_JoinDate DEFAULT (CAST(GETDATE AS DATE)), -- sätter datumet när kunden skapas
-CONSTRAINT DF_Customer_BonusPoints DEFAULT (0),
-CONSTRAINT CK_Customer_PostalCode CHECK (PostalCode LIKE '[0-9][0-9][0-9] [0-9][0-9]'), -- kontrollerar att postnumren har formatet '555 44'
-CONSTRAINT DF_Customer_MarketingConsent DEFAULT (0) --default nej på nyhetsbrev
+CONSTRAINT CK_Customer_PostalCode CHECK (PostalCode LIKE '[0-9][0-9][0-9] [0-9][0-9]') -- kontrollerar att postnumren har formatet '555 44'
 );
+GO
+
+-- Biljett
+
+CREATE TABLE Ticket (
+Id INT IDENTITY(1,1) NOT NULL,
+ScreeningId INT NOT NULL,
+SeatId INT NOT NULL,
+Price DECIMAL(10,2) NOT NULL, -- sätta pris DEFAULT 0? Backend lägger in biljetter med rätt pris?
+Type NVARCHAR(50) NOT NULL CONSTRAINT DF_Ticket_Type DEFAULT (N'Standard'), --Pensionärsbiljett, företagsbiljett, barnbiljett - 'Stolplus' är i Seat och IMAX i screening
+CONSTRAINT PK_Ticket_Id PRIMARY KEY (Id),
+CONSTRAINT FK_Ticket_ScreeningId FOREIGN KEY (ScreeningId) REFERENCES Screening(Id),
+CONSTRAINT FK_Ticket_SeatId FOREIGN KEY (SeatId) REFERENCES Seat(Id),
+CONSTRAINT UQ_Ticket_ScreeningId_SeatId UNIQUE (ScreeningId, SeatId),
+CONSTRAINT CK_Ticket_Price CHECK (Price >= 0)
+);
+GO
+
+CREATE TABLE Reservation (
+Id INT IDENTITY(1,1) NOT NULL,
+CustomerId INT NOT NULL,
+PointsUsed INT NOT NULL CONSTRAINT DF_Reservation_PointsUsed DEFAULT (0),
+Total DECIMAL(10,2) NOT NULL,
+PaymentStatus NVARCHAR(50) NOT NULL CONSTRAINT DF_Reservation_PaymentStatus DEFAULT (N'Pending'),
+ReservationDate DATETIME2 NOT NULL CONSTRAINT DF_Reservation_ReservationDate DEFAULT (CAST(GETDATE() AS DATETIME2)),
+PaymentDate DATETIME2 NOT NULL CONSTRAINT DF_Reservation_PaymentDate DEFAULT (CAST(GETDATE() AS DATETIME2)),
+CONSTRAINT PK_ReservationId PRIMARY KEY (Id),
+CONSTRAINT FK_CustomerId FOREIGN KEY (CustomerId) REFERENCES Customer(Id),
+CONSTRAINT CK_Reservation_Total CHECK (Total >= 0),
+CONSTRAINT CK_Reservation_PaymentStatus CHECK (PaymentStatus = N'Pending' OR PaymentStatus = N'Paid' -- inte klar
+);
+
+
 
 ROLLBACK;
 --COMMIT;
