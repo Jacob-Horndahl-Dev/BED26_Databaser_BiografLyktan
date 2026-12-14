@@ -167,10 +167,15 @@ ScreeningId INT NOT NULL,
 SeatId INT NOT NULL,
 Price DECIMAL(10,2) NOT NULL, -- sätta pris DEFAULT 0? Backend lägger in biljetter med rätt pris?
 Type NVARCHAR(50) NOT NULL CONSTRAINT DF_Ticket_Type DEFAULT (N'Standard'), --Pensionärsbiljett, företagsbiljett, barnbiljett - 'Stolplus' är i Seat och IMAX i screening
+Status NVARCHAR(50) NOT NULL CONSTRAINT DF_Ticket_Status DEFAULT (N'Active'), -- så att biljetten kan avbokas och ny kund köpa samma plats
 CONSTRAINT PK_Ticket_Id PRIMARY KEY (Id),
 CONSTRAINT FK_Ticket_ScreeningId FOREIGN KEY (ScreeningId) REFERENCES Screening(Id),
 CONSTRAINT FK_Ticket_SeatId FOREIGN KEY (SeatId) REFERENCES Seat(Id),
-CONSTRAINT UQ_Ticket_ScreeningId_SeatId UNIQUE (ScreeningId, SeatId),
+--CONSTRAINT UQ_Ticket_ScreeningId_SeatId UNIQUE (ScreeningId, SeatId), -- Denna UQ blockerade avbokade biljetter från att säljas igen.
+CONSTRAINT UQ_Ticket_ScreeningId_SeatId_Status UNIQUE (ScreeningId, SeatId)
+	WHERE Status = N'Active', --Dubletter av aktiva biljetter tillåts inte
+CONSTRAINT CK_Ticket_Status CHECK (Status = N'Active')
+	OR (Status = N'Void')
 CONSTRAINT CK_Ticket_Price CHECK (Price >= 0)
 );
 GO
