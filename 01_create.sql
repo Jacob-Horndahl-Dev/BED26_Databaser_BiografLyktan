@@ -128,13 +128,14 @@ Id INT IDENTITY(1,1) NOT NULL,
 MovieId INT NOT NULL,
 SalonId INT NOT NULL,
 Format NVARCHAR(50),
-StartTime DATE NOT NULL,
-EndTime DATE NOT NULL,
-StaffId INT NOT NULL,
+StartTime DATETIME2(0) NOT NULL, -- (0) ger klocklaget med hela sekunder i precision
+EndTime DATETIME2(0) NOT NULL,
+StaffId INT NOT NULL,				-- Vilket personalkonto som bokat in visningen
 CONSTRAINT PK_Screening PRIMARY KEY (Id),
 CONSTRAINT FK_Screening_MovieId FOREIGN KEY (MovieId) REFERENCES Movie(Id),
 CONSTRAINT FK_Screening_SalonId FOREIGN KEY (SalonId) REFERENCES Salon(Id),
-CONSTRAINT UQ_Screening_SalonId_StartTime UNIQUE (SalonId, StartTime)
+CONSTRAINT UQ_Screening_SalonId_StartTime UNIQUE (SalonId, StartTime),
+CONSTRAINT FK_Screening_StaffId FOREIGN KEY (StaffId) REFERENCES Staff(Id)
 );
 GO
 
@@ -151,7 +152,7 @@ JoinDate DATE NOT NULL CONSTRAINT DF_Customer_JoinDate DEFAULT (CAST(GETDATE() A
 BonusPoints INT NOT NULL CONSTRAINT DF_Customer_BonusPoints DEFAULT (0), -- bonuspoäng
 PostalCode VARCHAR(6) NOT NULL,		-- behövs inte men kan vara bra att ha
 DateOfBirth DATE NOT NULL,			-- behövs inte men kan vara bra att ha
-MarketingConsent BIT NOT NULL CONSTRAINT DF_Customer_MarketingConsent DEFAULT (0) --default nej på nyhetsbrev		-- nyhetsbrev etc
+MarketingConsent BIT NOT NULL CONSTRAINT DF_Customer_MarketingConsent DEFAULT (0), --default nej på nyhetsbrev		-- nyhetsbrev etc
 CONSTRAINT PK_Customer_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Customer_Email UNIQUE (Email),
 CONSTRAINT CK_Customer_PostalCode CHECK (PostalCode LIKE '[0-9][0-9][0-9] [0-9][0-9]') -- kontrollerar att postnumren har formatet '555 44'
@@ -179,15 +180,65 @@ Id INT IDENTITY(1,1) NOT NULL,
 CustomerId INT NOT NULL,
 PointsUsed INT NOT NULL CONSTRAINT DF_Reservation_PointsUsed DEFAULT (0),
 Total DECIMAL(10,2) NOT NULL,
+PaymentMethod NVARCHAR(50) NOT NULL CONSTRAINT DF_Reservation_PaymentMethod DEFAULT (N'Counter'),
 PaymentStatus NVARCHAR(50) NOT NULL CONSTRAINT DF_Reservation_PaymentStatus DEFAULT (N'Pending'),
-ReservationDate DATETIME2 NOT NULL CONSTRAINT DF_Reservation_ReservationDate DEFAULT (CAST(GETDATE() AS DATETIME2)),
-PaymentDate DATETIME2 NOT NULL CONSTRAINT DF_Reservation_PaymentDate DEFAULT (CAST(GETDATE() AS DATETIME2)),
-CONSTRAINT PK_ReservationId PRIMARY KEY (Id),
-CONSTRAINT FK_CustomerId FOREIGN KEY (CustomerId) REFERENCES Customer(Id),
+ReservationDate DATETIME2 NOT NULL CONSTRAINT DF_Reservation_ReservationDate DEFAULT (SYSDATETIME()), -- enklare att skriva än att casta datetime2
+PaymentDate DATETIME2 NULL,
+CONSTRAINT PK_Reservation_Id PRIMARY KEY (Id),
+CONSTRAINT FK_Reservation_CustomerId FOREIGN KEY (CustomerId) REFERENCES Customer(Id),
 CONSTRAINT CK_Reservation_Total CHECK (Total >= 0),
-CONSTRAINT CK_Reservation_PaymentStatus CHECK (PaymentStatus = N'Pending' OR PaymentStatus = N'Paid' -- inte klar
+CONSTRAINT CK_Reservation_PaymentMethod
+CHECK (PaymentMethod = N'Counter'
+OR PaymentMethod = N'Pre-paid'),
+CONSTRAINT CK_Reservation_PaymentStatus
+CHECK (PaymentStatus = N'Pending'
+OR PaymentStatus = N'Paid'
+OR PaymentStatus = N'Refunded'
+OR PaymentStatus = N'Cancelled')
 );
+GO
 
+CREATE TABLE ReservationItemLine (
+Id INT IDENTITY(1,1) NOT NULL,
+ReservationId INT NOT NULL,
+TicketId INT NOT NULL,
+UnitPrice DECIMAL(10,2) NOT NULL,
+Amount INT NOT NULL,
+LineTotal AS CAST(UnitPrice * Amount AS DECIMAL(10,2)),
+CONSTRAINT PK_ReservationItemLine_Id PRIMARY KEY (Id),
+CONSTRAINT FK_ReservationItemLine_ReservationId FOREIGN KEY (ReservationId) REFERENCES Reservation(Id),
+CONSTRAINT FK_ReservationItemLine_TicketId FOREIGN KEY (TicketId) REFERENCES Ticket(Id),
+CONSTRAINT UQ_ReservationItemLine_ReservationId_TicketId UNIQUE (ReservationId, TicketId),
+CONSTRAINT CK_ReservationItemLine_UnitPrice CHECK (UnitPrice >= 0),
+CONSTRAINT CK_ReservationItemLine_Amount CHECK (Amount > 0)
+);
+GO
+
+CREATE TABLE Product (
+Id INT IDENTITY(1,1) NOT NULL,
+Price DECIMAL(10,2) NOT NULL,
+Name NVARCHAR(50) NOT NULL,
+CONSTRAINT PK_Product_Id PRIMARY KEY (Id),
+CONSTRAINT UQ_Product_Name UNIQUE (Name),
+CONSTRAINT CK_Product_Price CHECK (Price >= 0)
+);
+GO
+
+CREATE TABLE ProductItemLine (
+Id INT IDENTITY(1,1) NOT NULL,
+ReservationId INT NOT NULL,
+ProductId INT NOT NULL,
+UnitPrice DECIMAL(10,2) NOT NULL,
+Amount INT NOT NULL,
+LineTotal AS CAST(UnitPrice * Amount AS DECIMAL(10,2)),
+CONSTRAINT PK_ProductItemLine_Id PRIMARY KEY (Id),
+CONSTRAINT FK_ProductItemLine_ReservationId FOREIGN KEY (ReservationId) REFERENCES Reservation(Id),
+CONSTRAINT FK_ProductItemLine_ProductId FOREIGN KEY (ProductId) REFERENCES Product(Id),
+CONSTRAINT UQ_ProductItemLine_ReservationId_ProductId UNIQUE (ReservationId, ProductId),
+CONSTRAINT CK_ProductItemLine_UnitPrice CHECK (UnitPrice >= 0),
+CONSTRAINT CK_ProductItemLine_Amount CHECK (Amount > 0)
+);
+GO
 
 
 ROLLBACK;
