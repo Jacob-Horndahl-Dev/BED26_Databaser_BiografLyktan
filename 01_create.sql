@@ -35,7 +35,6 @@ TheatricalRelease DATE NOT NULL,		-- Premiärdatum YYYY-MM-DD
 CONSTRAINT PK_Movie_Id PRIMARY KEY (Id)	--Väljer att skriva CONSTRAINTs på slutet så blir det inte så långa rader
 );
 GO
---SELECT * FROM Movie;
 
 CREATE TABLE Genre (
 Id INT IDENTITY(1,1) NOT NULL,
@@ -44,7 +43,6 @@ CONSTRAINT PK_Genre_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Genre_Name UNIQUE (Name) -- Undviker dubletter av genres
 );
 GO
---SELECT * FROM Genre;
 
 CREATE TABLE MovieGenre ( -- Kopplingstabell mellan Movie och Genre så en film kan ha flera genres utan att bryta mot 1NF.
 MovieId INT NOT NULL,
@@ -54,7 +52,6 @@ CONSTRAINT FK_MovieGenre_Movie FOREIGN KEY (MovieId) REFERENCES Movie(Id), -- ko
 CONSTRAINT FK_MovieGenre_Genre FOREIGN KEY (GenreId) REFERENCES Genre(Id)
 );
 GO
---SELECT * FROM MovieGenre;
 
 
 --Biografen
@@ -63,7 +60,6 @@ CREATE TABLE Salon (
 Id INT IDENTITY(1,1) NOT NULL,
 Name NVARCHAR(50) NOT NULL,
 Size NVARCHAR(50) NOT NULL,
---TotalCapacity -- denna view kan skapas här (refererar till Seat) men lägger den efter den tabellen finns.
 CONSTRAINT PK_Salon_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Salon_Name UNIQUE (Name)
 );
@@ -208,14 +204,14 @@ Id INT IDENTITY(1,1) NOT NULL,
 ReservationId INT NOT NULL,
 TicketId INT NOT NULL,
 UnitPrice DECIMAL(10,2) NOT NULL,
-Amount INT NOT NULL,
+Amount INT NOT NULL CONSTRAINT DF_ReservationItemLine_Amount DEFAULT (1),
 LineTotal AS CAST(UnitPrice * Amount AS DECIMAL(10,2)),
 CONSTRAINT PK_ReservationItemLine_Id PRIMARY KEY (Id),
 CONSTRAINT FK_ReservationItemLine_ReservationId FOREIGN KEY (ReservationId) REFERENCES Reservation(Id),
 CONSTRAINT FK_ReservationItemLine_TicketId FOREIGN KEY (TicketId) REFERENCES Ticket(Id),
 CONSTRAINT UQ_ReservationItemLine_ReservationId_TicketId UNIQUE (ReservationId, TicketId),
 CONSTRAINT CK_ReservationItemLine_UnitPrice CHECK (UnitPrice >= 0),
-CONSTRAINT CK_ReservationItemLine_Amount CHECK (Amount > 0)
+CONSTRAINT CK_ReservationItemLine_Amount CHECK (Amount = 1)
 );
 GO
 
@@ -244,6 +240,7 @@ CONSTRAINT CK_ProductItemLine_UnitPrice CHECK (UnitPrice >= 0),
 CONSTRAINT CK_ProductItemLine_Amount CHECK (Amount > 0)
 );
 GO
+
 
 
 ROLLBACK;
