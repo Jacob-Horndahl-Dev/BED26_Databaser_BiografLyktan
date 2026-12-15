@@ -1,0 +1,141 @@
+erDiagram
+    Movie ||--|{ MovieGenre : "har"
+    Genre ||--o{ MovieGenre : "tillhör"
+    Movie ||--o{ Screening : "visas i"
+
+    Salon ||--o{ SalonType : "har"
+    SalonFeature ||--o{ SalonType : "möjliggör"
+    Salon ||--|{ Seat : "innehåller"
+    Salon ||--o{ Screening : "visar"
+
+    Staff ||--o{ Screening : "schemalägger"
+
+    Customer ||--o{ Reservation : "gör"
+    Screening ||--o{ Ticket : "har"
+    Seat ||--o{ Ticket : "avser"
+
+    Reservation ||--o{ ReservationItemLine : "innehåller"
+    Ticket ||--o{ ReservationItemLine : "ingår i"
+
+    Reservation ||--o{ ProductItemLine : "innehåller"
+    Product ||--o{ ProductItemLine : "ingår i"
+
+    Movie {
+        int Id PK
+        string Title
+        int Runtime
+        string ContentRating
+        date TheatricalRelease
+    }
+
+    Genre {
+        int Id PK
+        string Name UK
+    }
+
+    MovieGenre {
+        int MovieId PK,FK
+        int GenreId PK,FK
+    }
+
+    Salon {
+        int Id PK
+        string Name UK
+        string Size
+    }
+
+    SalonFeature {
+        int Id PK
+        string SupportedFeature UK
+    }
+
+    SalonType {
+        int SalonId PK,FK
+        int FeatureId PK,FK
+    }
+
+    Seat {
+        int Id PK
+        int SalonId FK
+        int SeatNumber
+        int RowNumber
+        string? Type
+    }
+
+    Staff {
+        int Id PK
+        string FirstName
+        string LastName
+        string UserName UK
+        binary HashSalt
+        binary PasswordHash
+        date AccountCreated
+    }
+
+    Screening {
+        int Id PK
+        int MovieId FK
+        int SalonId FK
+        string? Format
+        datetime2 StartTime
+        datetime2 EndTime
+        int StaffId FK
+    }
+
+    Customer {
+        int Id PK
+        string FirstName
+        string LastName
+        string Email UK
+        binary HashSalt
+        binary PasswordHash
+        date JoinDate
+        int BonusPoints
+        string PostalCode
+        date DateOfBirth
+        bit MarketingConsent
+    }
+
+    Ticket {
+        int Id PK
+        int ScreeningId FK
+        int SeatId FK
+        decimal Price
+        string Type
+        string Status
+    }
+
+    Reservation {
+        int Id PK
+        int CustomerId FK
+        int PointsUsed
+        decimal Total
+        string PaymentMethod
+        string PaymentStatus
+        datetime2 ReservationDate
+        datetime2? PaymentDate
+    }
+
+    ReservationItemLine {
+        int Id PK
+        int ReservationId FK
+        int TicketId FK
+        decimal UnitPrice
+        int Amount
+        decimal LineTotal
+    }
+
+    Product {
+        int Id PK
+        decimal Price
+        string Name UK
+    }
+
+    ProductItemLine {
+        int Id PK
+        int ReservationId FK
+        int ProductId FK
+        decimal UnitPrice
+        int Amount
+        decimal LineTotal
+    }
