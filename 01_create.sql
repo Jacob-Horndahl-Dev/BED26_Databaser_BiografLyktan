@@ -35,7 +35,6 @@ TheatricalRelease DATE NOT NULL,		-- Premiärdatum YYYY-MM-DD
 CONSTRAINT PK_Movie_Id PRIMARY KEY (Id)	--Väljer att skriva CONSTRAINTs på slutet så blir det inte så långa rader
 );
 GO
---SELECT * FROM Movie;
 
 CREATE TABLE Genre (
 Id INT IDENTITY(1,1) NOT NULL,
@@ -44,7 +43,6 @@ CONSTRAINT PK_Genre_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Genre_Name UNIQUE (Name) -- Undviker dubletter av genres
 );
 GO
---SELECT * FROM Genre;
 
 CREATE TABLE MovieGenre ( -- Kopplingstabell mellan Movie och Genre så en film kan ha flera genres utan att bryta mot 1NF.
 MovieId INT NOT NULL,
@@ -54,7 +52,6 @@ CONSTRAINT FK_MovieGenre_Movie FOREIGN KEY (MovieId) REFERENCES Movie(Id), -- ko
 CONSTRAINT FK_MovieGenre_Genre FOREIGN KEY (GenreId) REFERENCES Genre(Id)
 );
 GO
---SELECT * FROM MovieGenre;
 
 
 --Biografen
@@ -63,7 +60,6 @@ CREATE TABLE Salon (
 Id INT IDENTITY(1,1) NOT NULL,
 Name NVARCHAR(50) NOT NULL,
 Size NVARCHAR(50) NOT NULL,
---TotalCapacity -- denna view kan skapas här (refererar till Seat) men lägger den efter den tabellen finns.
 CONSTRAINT PK_Salon_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Salon_Name UNIQUE (Name)
 );
@@ -98,7 +94,7 @@ CONSTRAINT UQ_Seat_SalonId_SeatNumber_RowNumber UNIQUE (SalonId, SeatNumber, Row
 );
 GO
 
---CREATE VIEW vw_SalonCapacity -- View - en sparad select som är användbar i vårt fall!
+--CREATE VIEW vw_SalonCapacity -- View - en sparad select som är användbar i vårt fall! -- Bättre att använda i query filen.
 --AS
 --SELECT sn.Id AS [SalonId], sn.Name AS [Salon name], COUNT(st.Id) AS [Total capacity]
 --FROM Salon AS sn
@@ -113,12 +109,11 @@ Id INT IDENTITY(1,1) NOT NULL,
 FirstName NVARCHAR(100) NOT NULL,
 LastName NVARCHAR(100) NOT NULL,
 UserName NVARCHAR(100) NOT NULL,
-AuthLevel NVARCHAR(100) NOT NULL, -- osäker på den här, kanske behöver ändras.
 HashSalt VARBINARY(16) NOT NULL, -- beroende på om saltet sparas ihop med lösenhash i bcrypt eller Argon2
 PasswordHash VARBINARY(32) NOT NULL,
-AccountCreated DATE NOT NULL,
+AccountCreated DATE NOT NULL CONSTRAINT DF_Staff_AccountCreated DEFAULT (CAST(GETDATE() AS DATE)), -- sätter datumet när kontot skapas
 CONSTRAINT PK_Staff_Id PRIMARY KEY (Id),
-CONSTRAINT UQ_Staff_UserName UNIQUE (UserName),
+CONSTRAINT UQ_Staff_UserName UNIQUE (UserName)
 );
 GO
 
@@ -129,13 +124,14 @@ Id INT IDENTITY(1,1) NOT NULL,
 MovieId INT NOT NULL,
 SalonId INT NOT NULL,
 Format NVARCHAR(50),
-StartTime DATE NOT NULL,
-EndTime DATE NOT NULL,
-StaffId INT NOT NULL,
+StartTime DATETIME2(0) NOT NULL, -- (0) ger klocklaget med hela sekunder i precision
+EndTime DATETIME2(0) NOT NULL,
+StaffId INT NOT NULL,				-- Vilket personalkonto som bokat in visningen
 CONSTRAINT PK_Screening PRIMARY KEY (Id),
 CONSTRAINT FK_Screening_MovieId FOREIGN KEY (MovieId) REFERENCES Movie(Id),
 CONSTRAINT FK_Screening_SalonId FOREIGN KEY (SalonId) REFERENCES Salon(Id),
-CONSTRAINT UQ_Screening_SalonId_StartTime UNIQUE (SalonId, StartTime)
+CONSTRAINT UQ_Screening_SalonId_StartTime UNIQUE (SalonId, StartTime),
+CONSTRAINT FK_Screening_StaffId FOREIGN KEY (StaffId) REFERENCES Staff(Id)
 );
 GO
 
@@ -146,21 +142,106 @@ Id INT IDENTITY(1,1) NOT NULL,
 FirstName NVARCHAR(100) NOT NULL,
 LastName NVARCHAR(100) NOT NULL,
 Email NVARCHAR(255) NOT NULL,
---AuthLevel NVARCHAR(100) NOT NULL, -- osäker på den här, kanske behöver ändras.
 HashSalt VARBINARY(16) NOT NULL,
 PasswordHash VARBINARY(32) NOT NULL,
-JoinDate DATE NOT NULL,				-- behövs inte men kan vara bra att ha
-BonusPoints INT NOT NULL,			-- bonuspoäng
+JoinDate DATE NOT NULL CONSTRAINT DF_Customer_JoinDate DEFAULT (CAST(GETDATE() AS DATE)), -- sätter datumet när kunden skapas -- behövs inte men kan vara bra att ha
+BonusPoints INT NOT NULL CONSTRAINT DF_Customer_BonusPoints DEFAULT (0), -- bonuspoäng
 PostalCode VARCHAR(6) NOT NULL,		-- behövs inte men kan vara bra att ha
 DateOfBirth DATE NOT NULL,			-- behövs inte men kan vara bra att ha
-MarketingConsent BIT NOT NULL,		-- nyhetsbrev etc
+MarketingConsent BIT NOT NULL CONSTRAINT DF_Customer_MarketingConsent DEFAULT (0), --default nej på nyhetsbrev		-- nyhetsbrev etc
 CONSTRAINT PK_Customer_Id PRIMARY KEY (Id),
 CONSTRAINT UQ_Customer_Email UNIQUE (Email),
-CONSTRAINT DF_Customer_JoinDate DEFAULT (CAST(GETDATE AS DATE)), -- sätter datumet när kunden skapas
-CONSTRAINT DF_Customer_BonusPoints DEFAULT (0),
-CONSTRAINT CK_Customer_PostalCode CHECK (PostalCode LIKE '[0-9][0-9][0-9] [0-9][0-9]'), -- kontrollerar att postnumren har formatet '555 44'
-CONSTRAINT DF_Customer_MarketingConsent DEFAULT (0) --default nej på nyhetsbrev
+CONSTRAINT CK_Customer_PostalCode CHECK (PostalCode LIKE '[0-9][0-9][0-9] [0-9][0-9]') -- kontrollerar att postnumren har formatet '555 44'
 );
+GO
+
+-- Biljett
+
+CREATE TABLE Ticket (
+Id INT IDENTITY(1,1) NOT NULL,
+ScreeningId INT NOT NULL,
+SeatId INT NOT NULL,
+Price DECIMAL(10,2) NOT NULL, -- sätta pris DEFAULT 0? Backend lägger in biljetter med rätt pris?
+Type NVARCHAR(50) NOT NULL CONSTRAINT DF_Ticket_Type DEFAULT (N'Standard'), --Pensionärsbiljett, företagsbiljett, barnbiljett - 'Stolplus' är i Seat och IMAX i screening
+Status NVARCHAR(50) NOT NULL CONSTRAINT DF_Ticket_Status DEFAULT (N'Active'), -- så att biljetten kan avbokas och ny kund köpa samma plats
+CONSTRAINT PK_Ticket_Id PRIMARY KEY (Id),
+CONSTRAINT FK_Ticket_ScreeningId FOREIGN KEY (ScreeningId) REFERENCES Screening(Id),
+CONSTRAINT FK_Ticket_SeatId FOREIGN KEY (SeatId) REFERENCES Seat(Id),
+--CONSTRAINT UQ_Ticket_ScreeningId_SeatId UNIQUE (ScreeningId, SeatId), -- Denna UQ blockerade avbokade biljetter från att säljas igen.
+CONSTRAINT UQ_Ticket_ScreeningId_SeatId_Status UNIQUE (ScreeningId, SeatId)
+	WHERE Status = N'Active', --Dubletter av aktiva biljetter tillåts inte
+CONSTRAINT CK_Ticket_Status CHECK (Status = N'Active')
+	OR (Status = N'Void')
+CONSTRAINT CK_Ticket_Price CHECK (Price >= 0)
+);
+GO
+
+CREATE TABLE Reservation (
+Id INT IDENTITY(1,1) NOT NULL,
+CustomerId INT NOT NULL,
+PointsUsed INT NOT NULL CONSTRAINT DF_Reservation_PointsUsed DEFAULT (0),
+Total DECIMAL(10,2) NOT NULL,
+PaymentMethod NVARCHAR(50) NOT NULL CONSTRAINT DF_Reservation_PaymentMethod DEFAULT (N'Counter'),
+PaymentStatus NVARCHAR(50) NOT NULL CONSTRAINT DF_Reservation_PaymentStatus DEFAULT (N'Pending'),
+ReservationDate DATETIME2 NOT NULL CONSTRAINT DF_Reservation_ReservationDate DEFAULT (SYSDATETIME()), -- enklare att skriva än att casta datetime2
+PaymentDate DATETIME2 NULL,
+CONSTRAINT PK_Reservation_Id PRIMARY KEY (Id),
+CONSTRAINT FK_Reservation_CustomerId FOREIGN KEY (CustomerId) REFERENCES Customer(Id),
+CONSTRAINT CK_Reservation_Total CHECK (Total >= 0),
+CONSTRAINT CK_Reservation_PaymentMethod
+CHECK (PaymentMethod = N'Counter'
+OR PaymentMethod = N'Pre-paid'),
+CONSTRAINT CK_Reservation_PaymentStatus
+CHECK (PaymentStatus = N'Pending'
+OR PaymentStatus = N'Paid'
+OR PaymentStatus = N'Refunded'
+OR PaymentStatus = N'Cancelled')
+);
+GO
+
+CREATE TABLE ReservationItemLine (
+Id INT IDENTITY(1,1) NOT NULL,
+ReservationId INT NOT NULL,
+TicketId INT NOT NULL,
+UnitPrice DECIMAL(10,2) NOT NULL,
+Amount INT NOT NULL CONSTRAINT DF_ReservationItemLine_Amount DEFAULT (1),
+LineTotal AS CAST(UnitPrice * Amount AS DECIMAL(10,2)),
+CONSTRAINT PK_ReservationItemLine_Id PRIMARY KEY (Id),
+CONSTRAINT FK_ReservationItemLine_ReservationId FOREIGN KEY (ReservationId) REFERENCES Reservation(Id),
+CONSTRAINT FK_ReservationItemLine_TicketId FOREIGN KEY (TicketId) REFERENCES Ticket(Id),
+CONSTRAINT UQ_ReservationItemLine_ReservationId_TicketId UNIQUE (ReservationId, TicketId),
+CONSTRAINT CK_ReservationItemLine_UnitPrice CHECK (UnitPrice >= 0),
+CONSTRAINT CK_ReservationItemLine_Amount CHECK (Amount = 1)
+);
+GO
+
+CREATE TABLE Product (
+Id INT IDENTITY(1,1) NOT NULL,
+Price DECIMAL(10,2) NOT NULL,
+Name NVARCHAR(50) NOT NULL,
+CONSTRAINT PK_Product_Id PRIMARY KEY (Id),
+CONSTRAINT UQ_Product_Name UNIQUE (Name),
+CONSTRAINT CK_Product_Price CHECK (Price >= 0)
+);
+GO
+
+CREATE TABLE ProductItemLine (
+Id INT IDENTITY(1,1) NOT NULL,
+ReservationId INT NOT NULL,
+ProductId INT NOT NULL,
+UnitPrice DECIMAL(10,2) NOT NULL,
+Amount INT NOT NULL,
+LineTotal AS CAST(UnitPrice * Amount AS DECIMAL(10,2)),
+CONSTRAINT PK_ProductItemLine_Id PRIMARY KEY (Id),
+CONSTRAINT FK_ProductItemLine_ReservationId FOREIGN KEY (ReservationId) REFERENCES Reservation(Id),
+CONSTRAINT FK_ProductItemLine_ProductId FOREIGN KEY (ProductId) REFERENCES Product(Id),
+CONSTRAINT UQ_ProductItemLine_ReservationId_ProductId UNIQUE (ReservationId, ProductId),
+CONSTRAINT CK_ProductItemLine_UnitPrice CHECK (UnitPrice >= 0),
+CONSTRAINT CK_ProductItemLine_Amount CHECK (Amount > 0)
+);
+GO
+
+
 
 ROLLBACK;
 --COMMIT;
