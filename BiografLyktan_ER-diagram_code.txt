@@ -10,7 +10,7 @@ erDiagram
 
     Staff ||--o{ Screening : "schemalägger"
 
-    Customer ||--o{ Reservation : "gör"
+    Customer ||--o{ Reservation : "skapar"
     Screening ||--o{ Ticket : "har"
     Seat ||--o{ Ticket : "avser"
 
@@ -99,6 +99,7 @@ erDiagram
 
     Ticket {
         INT Id PK
+	UNIQUEIDENTIFIER PublicGuid
         INT ScreeningId FK
         INT SeatId FK        
         NVARCHAR Type
