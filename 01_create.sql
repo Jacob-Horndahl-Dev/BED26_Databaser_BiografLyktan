@@ -126,11 +126,13 @@ SalonId INT NOT NULL,
 Format NVARCHAR(50),
 StartTime DATETIME2(0) NOT NULL, -- (0) ger klocklaget med hela sekunder i precision
 EndTime DATETIME2(0) NOT NULL,
+Price DECIMAL(10,2) NOT NULL, -- Backend lägger in biljetter med rätt pris
 StaffId INT NOT NULL,				-- Vilket personalkonto som bokat in visningen
 CONSTRAINT PK_Screening PRIMARY KEY (Id),
 CONSTRAINT FK_Screening_MovieId FOREIGN KEY (MovieId) REFERENCES Movie(Id),
 CONSTRAINT FK_Screening_SalonId FOREIGN KEY (SalonId) REFERENCES Salon(Id),
 CONSTRAINT UQ_Screening_SalonId_StartTime UNIQUE (SalonId, StartTime),
+CONSTRAINT CK_Screening_Price CHECK (Price >= 0),
 CONSTRAINT FK_Screening_StaffId FOREIGN KEY (StaffId) REFERENCES Staff(Id)
 );
 GO
@@ -161,7 +163,6 @@ CREATE TABLE Ticket (
 Id INT IDENTITY(1,1) NOT NULL,
 ScreeningId INT NOT NULL,
 SeatId INT NOT NULL,
-Price DECIMAL(10,2) NOT NULL, -- sätta pris DEFAULT 0? Backend lägger in biljetter med rätt pris?
 Type NVARCHAR(50) NOT NULL CONSTRAINT DF_Ticket_Type DEFAULT (N'Standard'), --Pensionärsbiljett, företagsbiljett, barnbiljett - 'Stolplus' är i Seat och IMAX i screening
 Status NVARCHAR(50) NOT NULL CONSTRAINT DF_Ticket_Status DEFAULT (N'Active'), -- så att biljetten kan avbokas och ny kund köpa samma plats
 CONSTRAINT PK_Ticket_Id PRIMARY KEY (Id),
@@ -172,7 +173,6 @@ CONSTRAINT UQ_Ticket_ScreeningId_SeatId_Status UNIQUE (ScreeningId, SeatId)
 	WHERE Status = N'Active', --Dubletter av aktiva biljetter tillåts inte
 CONSTRAINT CK_Ticket_Status CHECK (Status = N'Active')
 	OR (Status = N'Void')
-CONSTRAINT CK_Ticket_Price CHECK (Price >= 0)
 );
 GO
 
