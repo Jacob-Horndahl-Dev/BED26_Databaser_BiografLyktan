@@ -21,7 +21,7 @@ GO
 USE BiografLyktan;
 GO
 
-BEGIN TRANSACTION; -- För att se till att allt blir bra innan vi går vidare kör vi BEGIN TRANSACTION med en ROLLBACK längre ner
+--BEGIN TRANSACTION; -- För att se till att allt blir bra innan vi går vidare kör vi BEGIN TRANSACTION med en ROLLBACK längre ner
 					-- ROLLBACK ångrar allt upp till BEGIN TRANSACTION. ROLLBACK ändras till COMMIT när allt ser bra ut.
 
 -- Film
@@ -161,6 +161,7 @@ GO
 
 CREATE TABLE Ticket (
 Id INT IDENTITY(1,1) NOT NULL,
+PublicGuid UNIQUEIDENTIFIER NOT NULL CONSTRAINT DF_Ticket_PublicGuid DEFAULT (NEWSEQUENTIALID()),
 ScreeningId INT NOT NULL,
 SeatId INT NOT NULL,
 Type NVARCHAR(50) NOT NULL CONSTRAINT DF_Ticket_Type DEFAULT (N'Standard'), --Pensionärsbiljett, företagsbiljett, barnbiljett - 'Stolplus' är i Seat och IMAX i screening
@@ -169,11 +170,13 @@ CONSTRAINT PK_Ticket_Id PRIMARY KEY (Id),
 CONSTRAINT FK_Ticket_ScreeningId FOREIGN KEY (ScreeningId) REFERENCES Screening(Id),
 CONSTRAINT FK_Ticket_SeatId FOREIGN KEY (SeatId) REFERENCES Seat(Id),
 --CONSTRAINT UQ_Ticket_ScreeningId_SeatId UNIQUE (ScreeningId, SeatId), -- Denna UQ blockerade avbokade biljetter från att säljas igen.
-CONSTRAINT UQ_Ticket_ScreeningId_SeatId_Status UNIQUE (ScreeningId, SeatId)
-	WHERE Status = N'Active', --Dubletter av aktiva biljetter tillåts inte
-CONSTRAINT CK_Ticket_Status CHECK (Status = N'Active')
-	OR (Status = N'Void')
+CONSTRAINT CK_Ticket_Status CHECK (Status IN (N'Active', N'Void'))
 );
+GO
+
+CREATE UNIQUE INDEX UX_Ticket_ScreeningId_SeatId_Active -- Det går inte att ha WHERE satser i CONSTRAINTS, så denna fick skapas som ett unikt index istället.
+ON Ticket (ScreeningId, SeatId)
+WHERE Status = N'Active'; --Dubletter av aktiva biljetter tillåts inte
 GO
 
 CREATE TABLE Reservation (
@@ -243,5 +246,5 @@ GO
 
 
 
-ROLLBACK;
+--ROLLBACK;
 --COMMIT;
