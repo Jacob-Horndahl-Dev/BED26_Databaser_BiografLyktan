@@ -4,28 +4,28 @@ USE BiografLyktan;
 GO
 -- 01. Filmer
 
-INSERT INTO Movie (Title, Runtime, ContentRating, TheatricalRelease)
+INSERT INTO dbo.Movie (Title, Runtime, ContentRating, TheatricalRelease)
 VALUES
-    (N'The Lord of the Rings: The Fellowship of the Ring', 178, N'PG-13', '2001-12-19'),
-    (N'Spirited Away',                                     125, N'PG',    '2001-07-20'),
-    (N'City of God',                                        130, N'R',     '2002-08-30'),
-    (N'The Lord of the Rings: The Return of the King',     201, N'PG-13', '2003-12-17'),
-    (N'Eternal Sunshine of the Spotless Mind',              108, N'R',     '2004-03-19'),
-    (N'The Prestige',                                       130, N'PG-13', '2006-10-20'),
-    (N'The Departed',                                       151, N'R',     '2006-10-06'),
-    (N'The Lives of Others',                                137, N'R',     '2006-03-23'),
-    (N'The Dark Knight',                                    152, N'PG-13', '2008-07-18'),
-    (N'WALL·E',                                              98, N'G',     '2008-06-27'),
-    (N'Inception',                                          148, N'PG-13', '2010-07-16'),
-    (N'Toy Story 3',                                        103, N'G',     '2010-06-18'),
-    (N'The Intouchables',                                   112, N'R',     '2011-11-02'),
-    (N'Django Unchained',                                   165, N'R',     '2012-12-25'),
-    (N'Interstellar',                                       169, N'PG-13', '2014-11-07'),
-    (N'Whiplash',                                           106, N'R',     '2014-10-10'),
-    (N'Your Name',                                          107, N'PG',    '2016-08-26'),
-    (N'Parasite',                                           132, N'R',     '2019-05-30'),
-    (N'Spider-Man: Across the Spider-Verse',                140, N'PG',    '2023-06-02'),
-    (N'Dune: Part Two',                                     166, N'PG-13', '2024-03-01');
+    (N'The Lord of the Rings: The Fellowship of the Ring', 178, N'11 år',          '2001-12-19'),
+    (N'Spirited Away',                                     125, N'7 år',           '2001-07-20'),
+    (N'City of God',                                        130, N'15 år',          '2002-08-30'),
+    (N'The Lord of the Rings: The Return of the King',     201, N'11 år',          '2003-12-17'),
+    (N'Eternal Sunshine of the Spotless Mind',              108, N'15 år',          '2004-03-19'),
+    (N'The Prestige',                                       130, N'11 år',          '2006-10-20'),
+    (N'The Departed',                                       151, N'15 år',          '2006-10-06'),
+    (N'The Lives of Others',                                137, N'15 år',          '2006-03-23'),
+    (N'The Dark Knight',                                    152, N'15 år',          '2008-07-18'),
+    (N'WALL·E',                                              98, N'Barntillåten',   '2008-06-27'),
+    (N'Inception',                                          148, N'11 år',          '2010-07-16'),
+    (N'Toy Story 3',                                        103, N'Barntillåten',   '2010-06-18'),
+    (N'The Intouchables',                                   112, N'11 år',          '2011-11-02'),
+    (N'Django Unchained',                                   165, N'15 år',          '2012-12-25'),
+    (N'Interstellar',                                       169, N'11 år',          '2014-11-07'),
+    (N'Whiplash',                                           106, N'15 år',          '2014-10-10'),
+    (N'Your Name',                                          107, N'7 år',           '2016-08-26'),
+    (N'Parasite',                                           132, N'15 år',          '2019-05-30'),
+    (N'Spider-Man: Across the Spider-Verse',                140, N'7 år',           '2023-06-02'),
+    (N'Dune: Part Two',                                     166, N'15 år',          '2024-03-01');
 GO
 
 -- 02. Genres
@@ -171,12 +171,14 @@ GO
 
 -- 09. Screening
 
-;WITH Days AS (                                                     -- Vi räknar fram schemat för filmerna så vi inte behöver fylla i så mycket själva.
-    SELECT CAST('2026-11-02' AS DATE) AS ShowDate, 0 AS DayIdx
+DECLARE @StartDate DATE = CAST(SYSDATETIME() AS DATE);
+
+;WITH Days AS (
+    SELECT @StartDate AS ShowDate, 0 AS DayIdx
     UNION ALL
     SELECT DATEADD(DAY, 1, ShowDate), DayIdx + 1
     FROM Days
-    WHERE DayIdx < 13 -- 14 dagar: 2026-11-02 t.o.m. 2026-11-15
+    WHERE DayIdx < 13 -- 14 dagar: idag t.o.m. +13 dagar
 ),
 Slots AS (
     SELECT CAST('15:00:00' AS TIME(0)) AS StartClock, 0 AS SlotIdx, 129.00 AS BasePrice
@@ -188,22 +190,21 @@ SalonsRanked AS (
         Id AS SalonId,
         Name AS SalonName,
         ROW_NUMBER() OVER (ORDER BY Id) - 1 AS SalonIdx
-    FROM Salon
+    FROM dbo.Salon
     WHERE Name IN (N'Lyktan', N'Fyren', N'Searchlight')
 ),
 MoviesRanked AS (
     SELECT
         Id AS MovieId,
-        Title,
         Runtime,
         ROW_NUMBER() OVER (ORDER BY Id) - 1 AS MovieIdx,
         COUNT(*) OVER () AS MovieCount
-    FROM Movie
+    FROM dbo.Movie
+    WHERE Title NOT IN (N'Parasite', N'Dune: Part Two') -- lämnas utan visningar
 ),
 StaffRanked AS (
     SELECT
         Id AS StaffId,
-        UserName,
         ROW_NUMBER() OVER (ORDER BY Id) - 1 AS StaffIdx,
         COUNT(*) OVER () AS StaffCount
     FROM dbo.Staff
@@ -211,8 +212,6 @@ StaffRanked AS (
 ),
 Schedule AS (
     SELECT
-        d.ShowDate,
-        sl.StartClock,
         CAST(DATETIMEFROMPARTS(
             YEAR(d.ShowDate), MONTH(d.ShowDate), DAY(d.ShowDate),
             DATEPART(HOUR, sl.StartClock), DATEPART(MINUTE, sl.StartClock), 0, 0
@@ -242,7 +241,7 @@ SELECT
     SalonId,
     Format,
     StartTime,
-    DATEADD(MINUTE, Runtime + 45, StartTime) AS EndTime, -- reklam och städtid 45 minuter
+    DATEADD(MINUTE, Runtime + 15, StartTime) AS EndTime,
     CASE
         WHEN Format = N'IMAX' THEN BasePrice + 40.00
         WHEN Format = N'3D'   THEN BasePrice + 20.00
@@ -313,6 +312,8 @@ GO
 
 -- 12. Reservation
 
+DECLARE @StartDate DATETIME2 = CAST(CAST(SYSDATETIME() AS DATE) AS DATETIME2);
+
 CREATE TABLE #ResMap (Id INT NOT NULL);
 
 ;WITH Screenings AS (
@@ -325,26 +326,40 @@ Customers AS (
            ROW_NUMBER() OVER (ORDER BY c.Id) AS rn, COUNT(*) OVER () AS cnt
     FROM dbo.Customer AS c
 ),
-BookingPlan AS (
+CustomerPick AS (
     SELECT
         n.n AS BookingNr,
+        CASE n.n
+            WHEN 1  THEN 1  WHEN 2  THEN 1  WHEN 3  THEN 1  WHEN 4  THEN 1  WHEN 5  THEN 1
+            WHEN 6  THEN 2  WHEN 7  THEN 2  WHEN 8  THEN 2  WHEN 9  THEN 2
+            WHEN 10 THEN 3  WHEN 11 THEN 3  WHEN 12 THEN 3  WHEN 13 THEN 3
+            WHEN 14 THEN 4  WHEN 15 THEN 4  WHEN 16 THEN 4
+            ELSE ((n.n - 17) % 11) + 5
+        END AS CustRn
+    FROM (SELECT TOP (36) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects) AS n
+),
+BookingPlan AS (
+    SELECT
+        cp.BookingNr,
         c.CustomerId,
-        CASE WHEN n.n IN (2, 6, 12, 18, 25, 29) AND c.BonusPoints >= 50 THEN 50 ELSE 0 END AS PointsUsed,
-        CASE WHEN n.n IN (3, 14) THEN N'Cancelled' WHEN n.n = 28 THEN N'Pending' ELSE N'Paid' END AS PaymentStatus,
-        CASE WHEN n.n % 2 = 0 THEN N'Pre-paid' ELSE N'Counter' END AS PaymentMethod
-    FROM (SELECT TOP (30) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects) AS n
-    JOIN Customers AS c ON c.rn = ((n.n - 1) % c.cnt) + 1
-    JOIN Screenings AS sc ON sc.rn = (((n.n - 1) * 2) % sc.cnt) + 1
+        CASE WHEN cp.BookingNr IN (2, 7, 12, 18, 25, 31) AND c.BonusPoints >= 50 THEN 50 ELSE 0 END AS PointsUsed,
+        CASE WHEN cp.BookingNr IN (4, 15) THEN N'Cancelled' WHEN cp.BookingNr = 33 THEN N'Pending' ELSE N'Paid' END AS PaymentStatus,
+        CASE WHEN cp.BookingNr % 2 = 0 THEN N'Pre-paid' ELSE N'Counter' END AS PaymentMethod,
+        DATEADD(
+            MINUTE,
+            ((cp.BookingNr - 1) * 540) % (14 * 24 * 60),
+            @StartDate
+        ) AS ResDate
+    FROM CustomerPick AS cp
+    JOIN Customers AS c ON c.rn = ((cp.CustRn - 1) % c.cnt) + 1
 )
 INSERT INTO dbo.Reservation (CustomerId, PointsUsed, Total, PaymentMethod, PaymentStatus, ReservationDate, PaymentDate)
 OUTPUT inserted.Id INTO #ResMap(Id)
 SELECT
-    CustomerId, PointsUsed, 0.00, PaymentMethod, PaymentStatus,
-    DATEADD(HOUR, -BookingNr * 3, SYSDATETIME()),
-    CASE WHEN PaymentStatus = N'Paid' THEN DATEADD(HOUR, -BookingNr * 3 + 1, SYSDATETIME()) END
+    CustomerId, PointsUsed, 0.00, PaymentMethod, PaymentStatus, ResDate,
+    CASE WHEN PaymentStatus = N'Paid' THEN DATEADD(MINUTE, 15, ResDate) END
 FROM BookingPlan;
 
--- 3. Skapa biljetter + ReservationItemLine (2 st per bokning som standard, några 1 eller 3)
 CREATE TABLE #TicketLines (row_num INT IDENTITY(1,1), ReservationId INT, UnitPrice DECIMAL(10,2));
 
 ;WITH ResRanked AS (
@@ -362,7 +377,7 @@ TicketSlots AS (
     FROM ResRanked AS rr
     JOIN Screenings AS sc ON sc.rn = (((rr.rn - 1) * 2) % sc.cnt) + 1
     JOIN (VALUES (1), (2), (3)) AS t(num)
-        ON t.num <= CASE WHEN rr.rn IN (4, 11, 23) THEN 1 WHEN rr.rn IN (7, 19) THEN 3 ELSE 2 END
+        ON t.num <= CASE WHEN rr.rn IN (5, 16, 27) THEN 1 WHEN rr.rn IN (8, 22) THEN 3 ELSE 2 END
     CROSS APPLY (
         SELECT s.Id, s.Type, ROW_NUMBER() OVER (ORDER BY s.RowNumber, s.SeatNumber) AS s_rn
         FROM dbo.Seat AS s WHERE s.SalonId = sc.SalonId
@@ -380,7 +395,7 @@ FROM (SELECT Id, ROW_NUMBER() OVER (ORDER BY Id) AS rn FROM #ResMap) AS rr
 JOIN (SELECT Id, SalonId, Price, ROW_NUMBER() OVER (ORDER BY Id) AS rn, COUNT(*) OVER () AS cnt FROM dbo.Screening) AS sc
     ON sc.rn = (((rr.rn - 1) * 2) % sc.cnt) + 1
 JOIN (VALUES (1), (2), (3)) AS t(num)
-    ON t.num <= CASE WHEN rr.rn IN (4, 11, 23) THEN 1 WHEN rr.rn IN (7, 19) THEN 3 ELSE 2 END
+    ON t.num <= CASE WHEN rr.rn IN (5, 16, 27) THEN 1 WHEN rr.rn IN (8, 22) THEN 3 ELSE 2 END
 CROSS APPLY (
     SELECT s.Type, ROW_NUMBER() OVER (ORDER BY s.RowNumber, s.SeatNumber) AS s_rn
     FROM dbo.Seat AS s WHERE s.SalonId = sc.SalonId
@@ -397,13 +412,9 @@ SELECT tl.ReservationId, t.TicketId, tl.UnitPrice, 1
 FROM #TicketLines AS tl
 JOIN T AS t ON t.rn = tl.row_num;
 
--- 4. Förköpt biomeny på var 5:e bokning (6 av 30)
 INSERT INTO dbo.ProductItemLine (ReservationId, ProductId, UnitPrice, Amount)
 SELECT
-    mr.Id,
-    p.Id,
-    p.Price,
-    1
+    mr.Id, p.Id, p.Price, 1
 FROM (SELECT Id, ROW_NUMBER() OVER (ORDER BY Id) AS rn FROM #ResMap) AS mr
 JOIN dbo.Product AS p
     ON p.Name = CASE ((mr.rn / 5) % 3)
@@ -413,7 +424,7 @@ JOIN dbo.Product AS p
                 END
 WHERE mr.rn % 5 = 0;
 
--- 5. Simulera en avbokning (Void) + återköp av samma plats av en annan kund
+-- Void + återköp av samma plats
 DECLARE @OrigTicketId INT, @ScreeningId INT, @SeatId INT, @UnitPrice DECIMAL(10,2),
         @NewCustomerId INT, @NewResId INT, @NewTicketId INT;
 
@@ -429,8 +440,8 @@ SELECT TOP (1) @NewCustomerId = Id FROM dbo.Customer ORDER BY Id DESC;
 
 UPDATE dbo.Ticket SET Status = N'Void' WHERE Id = @OrigTicketId;
 
-INSERT INTO dbo.Reservation (CustomerId, PointsUsed, Total, PaymentMethod, PaymentStatus, PaymentDate)
-VALUES (@NewCustomerId, 0, @UnitPrice, N'Pre-paid', N'Paid', SYSDATETIME());
+INSERT INTO dbo.Reservation (CustomerId, PointsUsed, Total, PaymentMethod, PaymentStatus, ReservationDate, PaymentDate)
+VALUES (@NewCustomerId, 0, @UnitPrice, N'Pre-paid', N'Paid', DATEADD(HOUR, 2, @StartDate), DATEADD(HOUR, 2, @StartDate));
 SET @NewResId = SCOPE_IDENTITY();
 
 INSERT INTO dbo.Ticket (ScreeningId, SeatId, Type, Status)
@@ -440,7 +451,6 @@ SET @NewTicketId = SCOPE_IDENTITY();
 INSERT INTO dbo.ReservationItemLine (ReservationId, TicketId, UnitPrice, Amount)
 VALUES (@NewResId, @NewTicketId, @UnitPrice, 1);
 
--- 6. Räkna ut Reservation.Total (biljetter + biomeny - poängrabatt)
 UPDATE r
 SET Total = CASE
     WHEN (
