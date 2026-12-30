@@ -15,7 +15,7 @@ VALUES
     (N'The Departed',                                       151, N'15 år',          '2006-10-06'),
     (N'The Lives of Others',                                137, N'15 år',          '2006-03-23'),
     (N'The Dark Knight',                                    152, N'15 år',          '2008-07-18'),
-    (N'WALL·E',                                              98, N'Barntillåten',   '2008-06-27'),
+    (N'WALL·E',                                              98, N'7 år',           '2008-06-27'),
     (N'Inception',                                          148, N'11 år',          '2010-07-16'),
     (N'Toy Story 3',                                        103, N'Barntillåten',   '2010-06-18'),
     (N'The Intouchables',                                   112, N'11 år',          '2011-11-02'),
@@ -62,7 +62,7 @@ JOIN dbo.Genre AS g
     OR (m.Title = N'The Departed'                                       AND g.Name IN (N'Crime', N'Thriller'))
     OR (m.Title = N'The Lives of Others'                                AND g.Name IN (N'Drama', N'Thriller'))
     OR (m.Title = N'The Dark Knight'                                    AND g.Name IN (N'Action', N'Crime'))
-    OR (m.Title = N'WALL·E'                                              AND g.Name IN (N'Animation', N'Sci-Fi'))
+    OR (m.Title = N'WALL·E'                                              AND g.Name IN (N'Animation', N'Sci-Fi', N'Comedy'))
     OR (m.Title = N'Inception'                                          AND g.Name IN (N'Action', N'Sci-Fi'))
     OR (m.Title = N'Toy Story 3'                                        AND g.Name IN (N'Animation', N'Comedy'))
     OR (m.Title = N'The Intouchables'                                   AND g.Name IN (N'Biography', N'Comedy'))
