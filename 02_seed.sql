@@ -4,7 +4,7 @@ USE BiografLyktan;
 GO
 -- 01. Filmer
 
-INSERT INTO dbo.Movie (Title, Runtime, ContentRating, TheatricalRelease)
+INSERT INTO Movie (Title, Runtime, ContentRating, TheatricalRelease)
 VALUES
     (N'The Lord of the Rings: The Fellowship of the Ring', 178, N'11 år',          '2001-12-19'),
     (N'Spirited Away',                                     125, N'7 år',           '2001-07-20'),
@@ -49,10 +49,10 @@ GO
 
 -- 03. MovieGenre
 
-INSERT INTO dbo.MovieGenre (MovieId, GenreId)
+INSERT INTO MovieGenre (MovieId, GenreId)
 SELECT m.Id, g.Id
-FROM dbo.Movie AS m
-JOIN dbo.Genre AS g
+FROM Movie AS m
+JOIN Genre AS g
     ON (m.Title = N'The Lord of the Rings: The Fellowship of the Ring' AND g.Name IN (N'Adventure', N'Fantasy'))
     OR (m.Title = N'Spirited Away'                                     AND g.Name IN (N'Animation', N'Family'))
     OR (m.Title = N'City of God'                                        AND g.Name IN (N'Crime', N'Drama'))
@@ -171,26 +171,26 @@ GO
 
 -- 09. Screening
 
-DECLARE @StartDate DATE = CAST(SYSDATETIME() AS DATE);
+DECLARE @StartDate DATE = CAST(SYSDATETIME() AS DATE); --Skapar bokrningar för dagens datum och två veckor framåt med visningar kl 15 och kl 21.
 
 ;WITH Days AS (
     SELECT @StartDate AS ShowDate, 0 AS DayIdx
     UNION ALL
     SELECT DATEADD(DAY, 1, ShowDate), DayIdx + 1
     FROM Days
-    WHERE DayIdx < 13 -- 14 dagar: idag t.o.m. +13 dagar
+    WHERE DayIdx < 13 -- 14 dagar - idag och 13 dagar fram
 ),
 Slots AS (
-    SELECT CAST('15:00:00' AS TIME(0)) AS StartClock, 0 AS SlotIdx, 129.00 AS BasePrice
+    SELECT CAST('15:00:00' AS TIME(0)) AS StartClock, 0 AS SlotIdx, 129.00 AS BasePrice -- Prisskillnad mellan kl 15 och 21.
     UNION ALL
-    SELECT CAST('21:00:00' AS TIME(0)) AS StartClock, 1 AS SlotIdx, 149.00 AS BasePrice
+    SELECT CAST('21:00:00' AS TIME(0)) AS StartClock, 1 AS SlotIdx, 149.00 AS BasePrice -- Slot 0 är kl 15 och slot 1 kl 21.
 ),
-SalonsRanked AS (
+SalonsRanked AS (   --Rankedfunktionerna används som räknesnurror som väljer rader i databasen att använda för att skapa data.
     SELECT
         Id AS SalonId,
         Name AS SalonName,
         ROW_NUMBER() OVER (ORDER BY Id) - 1 AS SalonIdx
-    FROM dbo.Salon
+    FROM Salon
     WHERE Name IN (N'Lyktan', N'Fyren', N'Searchlight')
 ),
 MoviesRanked AS (
@@ -199,7 +199,7 @@ MoviesRanked AS (
         Runtime,
         ROW_NUMBER() OVER (ORDER BY Id) - 1 AS MovieIdx,
         COUNT(*) OVER () AS MovieCount
-    FROM dbo.Movie
+    FROM Movie
     WHERE Title NOT IN (N'Parasite', N'Dune: Part Two') -- lämnas utan visningar
 ),
 StaffRanked AS (
@@ -207,7 +207,7 @@ StaffRanked AS (
         Id AS StaffId,
         ROW_NUMBER() OVER (ORDER BY Id) - 1 AS StaffIdx,
         COUNT(*) OVER () AS StaffCount
-    FROM dbo.Staff
+    FROM Staff
     WHERE UserName IN (N'AlLi', N'LiBe', N'BiHo')
 ),
 Schedule AS (
@@ -223,27 +223,27 @@ Schedule AS (
         st.StaffId,
         sl.BasePrice,
         CASE
-            WHEN sr.SalonName = N'Searchlight' AND sl.SlotIdx = 1 THEN N'IMAX'
-            WHEN sr.SalonName = N'Fyren'       AND sl.SlotIdx = 1 THEN N'3D'
+            WHEN sr.SalonName = N'Searchlight' AND sl.SlotIdx = 1 THEN N'IMAX' -- Kvällsvisningen (slot 1) i Searchlight blir IMAX
+            WHEN sr.SalonName = N'Fyren'       AND sl.SlotIdx = 1 THEN N'3D' -- Kvällsvisningen i Fyren blir 3D
             ELSE N'Digital'
         END AS Format
     FROM Days AS d
     CROSS JOIN Slots AS sl
     CROSS JOIN SalonsRanked AS sr
     JOIN MoviesRanked AS mr
-        ON mr.MovieIdx = ((d.DayIdx * 6) + (sl.SlotIdx * 3) + sr.SalonIdx) % mr.MovieCount
+        ON mr.MovieIdx = ((d.DayIdx * 6) + (sl.SlotIdx * 3) + sr.SalonIdx) % mr.MovieCount --Flyttar index så det inte blir samma filmer varje dag.
     JOIN StaffRanked AS st
         ON st.StaffIdx = ((d.DayIdx + sl.SlotIdx + sr.SalonIdx) % st.StaffCount)
 )
-INSERT INTO dbo.Screening (MovieId, SalonId, Format, StartTime, EndTime, Price, StaffId)
+INSERT INTO Screening (MovieId, SalonId, Format, StartTime, EndTime, Price, StaffId)
 SELECT
     MovieId,
     SalonId,
     Format,
     StartTime,
-    DATEADD(MINUTE, Runtime + 15, StartTime) AS EndTime,
+    DATEADD(MINUTE, Runtime + 15, StartTime) AS EndTime, --Lägger till lite tid för städ och reklam
     CASE
-        WHEN Format = N'IMAX' THEN BasePrice + 40.00
+        WHEN Format = N'IMAX' THEN BasePrice + 40.00    -- Dyrare visningar för 3D och IMAX filmer
         WHEN Format = N'3D'   THEN BasePrice + 20.00
         ELSE BasePrice
     END AS Price,
@@ -293,7 +293,7 @@ WITH CustomerSeed AS (      -- 15 testkunder, WITH skapar en temporär tabell. S
         (N'Wilma',   N'Bergqvist', N'wilma.bergqvist@example.se','554 33', '2002-07-22',  30, CAST(1 AS BIT), N'KundPass15!')
     ) AS Seed(FirstName, LastName, Email, PostalCode, DateOfBirth, BonusPoints, MarketingConsent, DemoPassword)
 )
-INSERT INTO dbo.Customer (
+INSERT INTO Customer (
     FirstName, LastName, Email, HashSalt, PasswordHash,
     BonusPoints, PostalCode, DateOfBirth, MarketingConsent
 )
@@ -314,19 +314,19 @@ GO
 
 DECLARE @StartDate DATETIME2 = CAST(CAST(SYSDATETIME() AS DATE) AS DATETIME2);
 
-CREATE TABLE #ResMap (Id INT NOT NULL);
+CREATE TABLE #ResMap (Id INT NOT NULL);                                         -- # skapar en lokal temporär tabell så vi kan använda resultat från flera CTE utan att det försvinner mellan satserna
 
 ;WITH Screenings AS (
     SELECT sc.Id AS ScreeningId, sc.SalonId, sc.Price AS BasePrice,
            ROW_NUMBER() OVER (ORDER BY sc.Id) AS rn, COUNT(*) OVER () AS cnt
-    FROM dbo.Screening AS sc
+    FROM Screening AS sc
 ),
 Customers AS (
     SELECT c.Id AS CustomerId, c.BonusPoints,
            ROW_NUMBER() OVER (ORDER BY c.Id) AS rn, COUNT(*) OVER () AS cnt
-    FROM dbo.Customer AS c
+    FROM Customer AS c
 ),
-CustomerPick AS (
+CustomerPick AS (       -- Skapar en viktad lista med 36 platser så att kunder får olika många bokningar
     SELECT
         n.n AS BookingNr,
         CASE n.n
@@ -338,14 +338,14 @@ CustomerPick AS (
         END AS CustRn
     FROM (SELECT TOP (36) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects) AS n
 ),
-BookingPlan AS (
+BookingPlan AS (        -- Sätter ihop kompletta reservationer
     SELECT
         cp.BookingNr,
         c.CustomerId,
-        CASE WHEN cp.BookingNr IN (2, 7, 12, 18, 25, 31) AND c.BonusPoints >= 50 THEN 50 ELSE 0 END AS PointsUsed,
-        CASE WHEN cp.BookingNr IN (4, 15) THEN N'Cancelled' WHEN cp.BookingNr = 33 THEN N'Pending' ELSE N'Paid' END AS PaymentStatus,
-        CASE WHEN cp.BookingNr % 2 = 0 THEN N'Pre-paid' ELSE N'Counter' END AS PaymentMethod,
-        DATEADD(
+        CASE WHEN cp.BookingNr IN (2, 7, 12, 18, 25, 31) AND c.BonusPoints >= 50 THEN 50 ELSE 0 END AS PointsUsed,                      -- Några kunder använder bonuspoäng
+        CASE WHEN cp.BookingNr IN (4, 15) THEN N'Cancelled' WHEN cp.BookingNr = 33 THEN N'Pending' ELSE N'Paid' END AS PaymentStatus,   -- Några cancellerade reservationer och pending payment
+        CASE WHEN cp.BookingNr % 2 = 0 THEN N'Pre-paid' ELSE N'Counter' END AS PaymentMethod,                                           -- Varannan bokning förbetald
+        DATEADD(                                                                                                                        -- Sprider ut tiden för bokningarna
             MINUTE,
             ((cp.BookingNr - 1) * 540) % (14 * 24 * 60),
             @StartDate
@@ -353,8 +353,8 @@ BookingPlan AS (
     FROM CustomerPick AS cp
     JOIN Customers AS c ON c.rn = ((cp.CustRn - 1) % c.cnt) + 1
 )
-INSERT INTO dbo.Reservation (CustomerId, PointsUsed, Total, PaymentMethod, PaymentStatus, ReservationDate, PaymentDate)
-OUTPUT inserted.Id INTO #ResMap(Id)
+INSERT INTO Reservation (CustomerId, PointsUsed, Total, PaymentMethod, PaymentStatus, ReservationDate, PaymentDate) -- Nu sätter vi in all temporär data vi skapat ovan.
+OUTPUT inserted.Id INTO #ResMap(Id)                                                                                 -- och sparar reservation Id i lista så vi kan lägga in i tickets och reservation item lines
 SELECT
     CustomerId, PointsUsed, 0.00, PaymentMethod, PaymentStatus, ResDate,
     CASE WHEN PaymentStatus = N'Paid' THEN DATEADD(MINUTE, 15, ResDate) END
@@ -368,9 +368,9 @@ CREATE TABLE #TicketLines (row_num INT IDENTITY(1,1), ReservationId INT, UnitPri
 Screenings AS (
     SELECT sc.Id AS ScreeningId, sc.SalonId, sc.Price AS BasePrice,
            ROW_NUMBER() OVER (ORDER BY sc.Id) AS rn, COUNT(*) OVER () AS cnt
-    FROM dbo.Screening AS sc
+    FROM Screening AS sc
 ),
-TicketSlots AS (
+TicketSlots AS ( -- Räknar ut pris och platser för att lägga in i Ticket
     SELECT
         rr.ReservationId, sc.ScreeningId, seat.Id AS SeatId,
         CASE WHEN seat.Type = N'Plusplats' THEN sc.BasePrice + 25.00 ELSE sc.BasePrice END AS UnitPrice
@@ -380,43 +380,43 @@ TicketSlots AS (
         ON t.num <= CASE WHEN rr.rn IN (5, 16, 27) THEN 1 WHEN rr.rn IN (8, 22) THEN 3 ELSE 2 END
     CROSS APPLY (
         SELECT s.Id, s.Type, ROW_NUMBER() OVER (ORDER BY s.RowNumber, s.SeatNumber) AS s_rn
-        FROM dbo.Seat AS s WHERE s.SalonId = sc.SalonId
+        FROM Seat AS s WHERE s.SalonId = sc.SalonId
     ) AS seat
-    WHERE seat.s_rn = ((rr.rn * 3) + t.num) % (SELECT COUNT(*) FROM dbo.Seat s2 WHERE s2.SalonId = sc.SalonId) + 1
+    WHERE seat.s_rn = ((rr.rn * 3) + t.num) % (SELECT COUNT(*) FROM Seat s2 WHERE s2.SalonId = sc.SalonId) + 1
 )
-INSERT INTO dbo.Ticket (ScreeningId, SeatId, Type, Status)
+INSERT INTO Ticket (ScreeningId, SeatId, Type, Status) -- Lägger in biljetterna i Ticket
 OUTPUT inserted.Id, inserted.ScreeningId, inserted.SeatId
 SELECT ScreeningId, SeatId, N'Standard', N'Active' FROM TicketSlots;
 
-INSERT INTO #TicketLines (ReservationId, UnitPrice)
+INSERT INTO #TicketLines (ReservationId, UnitPrice) -- Räknar ut data för att lägga in i ReservationItemLine
 SELECT rr.Id,
-       CASE WHEN seat.Type = N'Plusplats' THEN sc.Price + 25.00 ELSE sc.Price END
+       CASE WHEN seat.Type = N'Plusplats' THEN sc.Price + 25.00 ELSE sc.Price END -- finns några dyrare platser i varje salong
 FROM (SELECT Id, ROW_NUMBER() OVER (ORDER BY Id) AS rn FROM #ResMap) AS rr
-JOIN (SELECT Id, SalonId, Price, ROW_NUMBER() OVER (ORDER BY Id) AS rn, COUNT(*) OVER () AS cnt FROM dbo.Screening) AS sc
+JOIN (SELECT Id, SalonId, Price, ROW_NUMBER() OVER (ORDER BY Id) AS rn, COUNT(*) OVER () AS cnt FROM Screening) AS sc
     ON sc.rn = (((rr.rn - 1) * 2) % sc.cnt) + 1
 JOIN (VALUES (1), (2), (3)) AS t(num)
     ON t.num <= CASE WHEN rr.rn IN (5, 16, 27) THEN 1 WHEN rr.rn IN (8, 22) THEN 3 ELSE 2 END
 CROSS APPLY (
     SELECT s.Type, ROW_NUMBER() OVER (ORDER BY s.RowNumber, s.SeatNumber) AS s_rn
-    FROM dbo.Seat AS s WHERE s.SalonId = sc.SalonId
+    FROM Seat AS s WHERE s.SalonId = sc.SalonId
 ) AS seat
-WHERE seat.s_rn = ((rr.rn * 3) + t.num) % (SELECT COUNT(*) FROM dbo.Seat s2 WHERE s2.SalonId = sc.SalonId) + 1;
+WHERE seat.s_rn = ((rr.rn * 3) + t.num) % (SELECT COUNT(*) FROM Seat s2 WHERE s2.SalonId = sc.SalonId) + 1;
 
 ;WITH T AS (
     SELECT Id AS TicketId, ROW_NUMBER() OVER (ORDER BY Id) AS rn
-    FROM dbo.Ticket
-    WHERE Id > ISNULL((SELECT MAX(TicketId) FROM dbo.ReservationItemLine), 0)
+    FROM Ticket
+    WHERE Id > ISNULL((SELECT MAX(TicketId) FROM ReservationItemLine), 0)
 )
-INSERT INTO dbo.ReservationItemLine (ReservationId, TicketId, UnitPrice, Amount)
+INSERT INTO ReservationItemLine (ReservationId, TicketId, UnitPrice, Amount) -- Lägger in Ticket datan i ReservationItemLine
 SELECT tl.ReservationId, t.TicketId, tl.UnitPrice, 1
 FROM #TicketLines AS tl
 JOIN T AS t ON t.rn = tl.row_num;
 
-INSERT INTO dbo.ProductItemLine (ReservationId, ProductId, UnitPrice, Amount)
+INSERT INTO ProductItemLine (ReservationId, ProductId, UnitPrice, Amount) -- Några kunder köper biomenyer i förväg
 SELECT
     mr.Id, p.Id, p.Price, 1
 FROM (SELECT Id, ROW_NUMBER() OVER (ORDER BY Id) AS rn FROM #ResMap) AS mr
-JOIN dbo.Product AS p
+JOIN Product AS p
     ON p.Name = CASE ((mr.rn / 5) % 3)
                     WHEN 0 THEN N'Biomeny liten'
                     WHEN 1 THEN N'Biomeny mellan'
@@ -424,47 +424,56 @@ JOIN dbo.Product AS p
                 END
 WHERE mr.rn % 5 = 0;
 
--- Void + återköp av samma plats
-DECLARE @OrigTicketId INT, @ScreeningId INT, @SeatId INT, @UnitPrice DECIMAL(10,2),
+-- Lägger in avbokad biljett (Void) + återköp av samma plats
+DECLARE @OrigTicketId INT, @OrigReservationId INT, @ScreeningId INT, @SeatId INT, @UnitPrice DECIMAL(10,2),
         @NewCustomerId INT, @NewResId INT, @NewTicketId INT;
 
 SELECT TOP (1)
-    @OrigTicketId = t.Id, @ScreeningId = t.ScreeningId,
+    @OrigTicketId = t.Id, @OrigReservationId = ril.ReservationId, @ScreeningId = t.ScreeningId,
     @SeatId = t.SeatId, @UnitPrice = ril.UnitPrice
-FROM dbo.Ticket AS t
-JOIN dbo.ReservationItemLine AS ril ON ril.TicketId = t.Id
+FROM Ticket AS t
+JOIN ReservationItemLine AS ril ON ril.TicketId = t.Id
 WHERE t.Status = N'Active'
 ORDER BY t.Id DESC;
 
-SELECT TOP (1) @NewCustomerId = Id FROM dbo.Customer ORDER BY Id DESC;
+SELECT TOP (1) @NewCustomerId = Id FROM Customer ORDER BY Id DESC;
 
-UPDATE dbo.Ticket SET Status = N'Void' WHERE Id = @OrigTicketId;
+UPDATE Ticket SET Status = N'Void' WHERE Id = @OrigTicketId;
+UPDATE Reservation SET PaymentStatus = N'Cancelled' WHERE Id = @OrigReservationId;
+UPDATE t -- Synkar reservationer med void biljetter
+SET Status = N'Void'
+FROM Ticket AS t
+JOIN ReservationItemLine AS ril ON ril.TicketId = t.Id
+JOIN Reservation AS r ON r.Id = ril.ReservationId
+WHERE r.PaymentStatus = N'Cancelled'
+  AND t.Status = N'Active';
 
-INSERT INTO dbo.Reservation (CustomerId, PointsUsed, Total, PaymentMethod, PaymentStatus, ReservationDate, PaymentDate)
+INSERT INTO Reservation (CustomerId, PointsUsed, Total, PaymentMethod, PaymentStatus, ReservationDate, PaymentDate)
 VALUES (@NewCustomerId, 0, @UnitPrice, N'Pre-paid', N'Paid', DATEADD(HOUR, 2, @StartDate), DATEADD(HOUR, 2, @StartDate));
 SET @NewResId = SCOPE_IDENTITY();
 
-INSERT INTO dbo.Ticket (ScreeningId, SeatId, Type, Status)
+INSERT INTO Ticket (ScreeningId, SeatId, Type, Status)
 VALUES (@ScreeningId, @SeatId, N'Standard', N'Active');
 SET @NewTicketId = SCOPE_IDENTITY();
 
-INSERT INTO dbo.ReservationItemLine (ReservationId, TicketId, UnitPrice, Amount)
+INSERT INTO ReservationItemLine (ReservationId, TicketId, UnitPrice, Amount)
 VALUES (@NewResId, @NewTicketId, @UnitPrice, 1);
 
 UPDATE r
 SET Total = CASE
     WHEN (
-        ISNULL((SELECT SUM(LineTotal) FROM dbo.ReservationItemLine WHERE ReservationId = r.Id), 0)
-      + ISNULL((SELECT SUM(LineTotal) FROM dbo.ProductItemLine     WHERE ReservationId = r.Id), 0)
+        ISNULL((SELECT SUM(LineTotal) FROM ReservationItemLine WHERE ReservationId = r.Id), 0)
+      + ISNULL((SELECT SUM(LineTotal) FROM ProductItemLine     WHERE ReservationId = r.Id), 0)
       - CAST(r.PointsUsed AS DECIMAL(10,2))
     ) < 0 THEN 0
     ELSE (
-        ISNULL((SELECT SUM(LineTotal) FROM dbo.ReservationItemLine WHERE ReservationId = r.Id), 0)
-      + ISNULL((SELECT SUM(LineTotal) FROM dbo.ProductItemLine     WHERE ReservationId = r.Id), 0)
+        ISNULL((SELECT SUM(LineTotal) FROM ReservationItemLine WHERE ReservationId = r.Id), 0)
+      + ISNULL((SELECT SUM(LineTotal) FROM ProductItemLine     WHERE ReservationId = r.Id), 0)
       - CAST(r.PointsUsed AS DECIMAL(10,2))
     )
 END
-FROM dbo.Reservation AS r;
+FROM Reservation AS r;
+
 
 DROP TABLE #ResMap;
 DROP TABLE #TicketLines;

@@ -46,14 +46,14 @@ GO
 
 SELECT c.FirstName AS [Förnamn], c.LastName AS [Efternamn], st.SeatNumber AS [Plats nr], st.Rownumber AS [Rad nr], m.Title AS [Film], scn.StartTime AS [Visning], t.Status
 FROM Customer c
-LEFT JOIN Reservation r ON c.Id = r.CustomerId
-LEFT JOIN ReservationItemLine ril ON r.Id = ril.ReservationId
-LEFT JOIN Ticket t ON ril.TicketId = t.Id
-LEFT JOIN Seat st ON t.SeatId = st.Id
-LEFT JOIN Screening scn ON t.ScreeningId = scn.Id
-LEFT JOIN Movie m ON scn.MovieId = m.Id
-WHERE c.Id = 1
-OR t.Id IS NULL --Ifall kunden inte har några biljetter
+INNER JOIN Reservation r ON c.Id = r.CustomerId
+INNER JOIN ReservationItemLine ril ON r.Id = ril.ReservationId
+INNER JOIN Ticket t ON ril.TicketId = t.Id
+	AND t.Status = N'Active'
+INNER JOIN Seat st ON t.SeatId = st.Id
+INNER JOIN Screening scn ON t.ScreeningId = scn.Id
+INNER JOIN Movie m ON scn.MovieId = m.Id
+WHERE c.Id = 1 --Ifall kunden inte har några biljetter
 ORDER BY scn.StartTime, st.RowNumber, st.SeatNumber; -- I resultatet ska hon och hennes kompisar vid två tilfällen se två filmer samtidigt eftersom testdatan inte är helt realistisk :)
 GO
 
@@ -87,9 +87,10 @@ GO
 
 		-- 06. Vilka filmer har ingen kommande visning?
 
-SELECT m.Title AS [Filmer utan visningar]
+SELECT m.Title AS [Filmer utan kommande visningar]
 FROM Movie m
 LEFT JOIN Screening scn ON m.Id = scn.MovieId
+	AND scn.StartTime >= SYSDATETIME()
 WHERE scn.MovieId IS NULL
 ORDER BY m.Title;
 GO
@@ -149,7 +150,54 @@ GO
 SELECT c.FirstName, c.LastName, COUNT(r.Id) AS [Totalt antal bokningar för kund som gjort fler än tre bokningar]
 FROM Customer c
 LEFT JOIN Reservation r ON c.Id = r.CustomerId
+	AND r.PaymentStatus <> N'Cancelled' --Inte lika med Cancelled (Paid och pending räknas)
 GROUP BY c.Id, c.FirstName, c.LastName
 HAVING COUNT(r.Id) > 3
 ORDER BY COUNT(r.Id) DESC;
+GO
+
+
+		-- 09. INSERT - Någon i personalen bokar in en visning. Filmen DUNE Part 2, som inte har några visningar inbokade.
+
+BEGIN TRANSACTION;
+
+INSERT INTO Screening (MovieId, SalonId, Format, StartTime, EndTime, Price, StaffId)
+VALUES
+	(20, 3, N'IMAX', '2027-03-05 21:00', '2027-03-07 00:30', 189, 1);
+			
+COMMIT TRANSACTION;
+GO
+
+		-- 10. UPDATE - En kund avbokar en reservation.
+
+BEGIN TRANSACTION;
+
+UPDATE Reservation
+SET PaymentStatus = N'Cancelled'
+WHERE Id = 28;
+
+UPDATE t
+SET t.Status = N'Void'
+FROM Ticket t
+INNER JOIN ReservationItemLine AS ril ON t.Id = ril.TicketId
+WHERE ril.ReservationId = 28;
+
+COMMIT TRANSACTION;
+GO
+
+		-- 11. DELETE - Filmen Parasite har inga bokade visningar och personalen vill ta bort den ur filmbiblioteket.
+		--				ON DELETE CASCADE på MovieGenre gör att filmen enklare kan tas bort.
+
+BEGIN TRANSACTION;
+
+DELETE m
+FROM Movie m
+WHERE m.Id = 18
+  AND NOT EXISTS (	-- Dubbelkoll att vi inte tar bort en film som har visningar inbokade.
+      SELECT 1
+      FROM Screening AS scn
+      WHERE scn.MovieId = m.Id
+  );
+
+COMMIT TRANSACTION;
 GO
