@@ -21,9 +21,6 @@ GO
 USE BiografLyktan;
 GO
 
---BEGIN TRANSACTION; -- För att se till att allt blir bra innan vi går vidare kör vi BEGIN TRANSACTION med en ROLLBACK längre ner
-					-- ROLLBACK ångrar allt upp till BEGIN TRANSACTION. ROLLBACK ändras till COMMIT när allt ser bra ut.
-
 -- Film
 
 CREATE TABLE Movie (
@@ -48,8 +45,10 @@ CREATE TABLE MovieGenre ( -- Kopplingstabell mellan Movie och Genre så en film 
 MovieId INT NOT NULL,
 GenreId INT NOT NULL,
 CONSTRAINT PK_MovieGenre_MovieId_GenreId PRIMARY KEY (MovieId, GenreId), -- komposit och unik PK för kopplingstabellen
-CONSTRAINT FK_MovieGenre_Movie FOREIGN KEY (MovieId) REFERENCES Movie(Id), -- kopplar ihop Movie med MovieGenre
+CONSTRAINT FK_MovieGenre_Movie FOREIGN KEY (MovieId) REFERENCES Movie(Id) -- kopplar ihop Movie med MovieGenre
+	ON DELETE CASCADE,														--Gör att vi enklare kan ta bort en film som tex aldrig visats eller ska visas. Men genres behålls
 CONSTRAINT FK_MovieGenre_Genre FOREIGN KEY (GenreId) REFERENCES Genre(Id)
+	ON DELETE NO ACTION														--Behöver inte skriva detta egentligen då det är standard. Men för tydlighetens skull kan inte en Genre raderas om någon film har den genren.
 );
 GO
 
@@ -93,14 +92,6 @@ CONSTRAINT FK_Seat_SalonId FOREIGN KEY (SalonId) REFERENCES Salon(Id),
 CONSTRAINT UQ_Seat_SalonId_SeatNumber_RowNumber UNIQUE (SalonId, SeatNumber, RowNumber) -- gör så att det inte går att lägga in två platser med samma rad och nummer i en salong
 );
 GO
-
---CREATE VIEW vw_SalonCapacity -- View - en sparad select som är användbar i vårt fall! -- Bättre att använda i query filen.
---AS
---SELECT sn.Id AS [SalonId], sn.Name AS [Salon name], COUNT(st.Id) AS [Total capacity]
---FROM Salon AS sn
---LEFT JOIN Seat st ON sn.Id = st.SalonId
---GROUP BY sn.Id, sn.Name;
---GO
 
 -- Skapa anställd på biografen
 
@@ -243,8 +234,3 @@ CONSTRAINT CK_ProductItemLine_UnitPrice CHECK (UnitPrice >= 0),
 CONSTRAINT CK_ProductItemLine_Amount CHECK (Amount > 0)
 );
 GO
-
-
-
---ROLLBACK;
---COMMIT;
